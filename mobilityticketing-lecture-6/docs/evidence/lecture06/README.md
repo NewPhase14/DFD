@@ -1,4 +1,4 @@
-### 4. Test the cached search
+## 4. Test the cached search
 
 For each test, record:
 - Cache key
@@ -7,7 +7,7 @@ For each test, record:
 - MongoDB-call count
 - Elapsed time
 
-## Test A: Repeat a search
+### Test A: Repeat a search
 
 **Steps:**
 1. Delete the exact morning key.
@@ -27,7 +27,7 @@ Cache hit for key: search:v2:LAB06:CPH:STOP-NORREPORT:STOP-AIRPORT:2026-10-02T06
 MongoDB calls: 0
 ```
 
-## Test B: Cache an empty result
+### Test B: Cache an empty result
 **Steps:**
 1. Run the evening search twice
 
@@ -45,7 +45,7 @@ Cache hit for key: search:v2:LAB06:CPH:STOP-NORREPORT:STOP-AIRPORT:2026-10-02T18
 MongoDB calls: 0
 ```
 
-## Test C: Expire a result
+### Test C: Expire a result
 **Steps:**
 1. Set the morning search key's remaining lifetime to one second:
     ```bash
@@ -60,7 +60,7 @@ Replace YOUR-KEY with the exact key printed by the program.
 Cache miss because the key has expired. The application retrieves the journeys from MongoDB and caches the result again.
 
 
-## Test D: Store an invalid value
+### Test D: Store an invalid value
 **Steps:**
 1. Replace the cached value with invalid JSON:
     ```bash
@@ -109,7 +109,7 @@ Cached successfully
 MongoDB calls: 1
 ```
 
-### 5. Cancel a cached departure
+## 5. Cancel a cached departure
 **Steps:**
 1. Reset the MongoDB test data and delete the morning key.
     ```bash
@@ -177,8 +177,8 @@ This is called a race condition, where the order in which concurrent operations 
 
 The main problem is that deleting a cache entry does not stop an already-running request from writing outdated data back into Redis.
 
-### 6. Stop Redis
-## Test A: Redis is unavailable
+## 6. Stop Redis
+### Test A: Redis is unavailable
 
 **Objective:** Verify that the application can still retrieve journey results from MongoDB when Redis is unavailable.
 
@@ -200,7 +200,7 @@ MongoDB calls: 1
 
 Elapsed time: 14 seconds
 
-## Test B: Redis and MongoDB are unavailable
+### Test B: Redis and MongoDB are unavailable
 
 **Steps:**
 1. Keep Redis stopped.
@@ -224,14 +224,14 @@ Unhandled exception. System.InvalidOperationException:
 Search error: A timeout occurred after 1999ms selecting a server...
 ```
 
-## Restore the services 
+### Restore the services 
 To restore the services:
     ```bash
     docker compose start redis mongo
     ```
 After restoring the services, both the cache through Redis and the database through MongoDB is available again, and it works as expected.
 
-### 7. Send several searches at once
+## 7. Send several searches at once
 1. Delete the exact morning key.
 2. Add a temporary delay of about 200 milliseconds immediately before the MongoDB query.
 ```csharp
@@ -270,6 +270,6 @@ When they arrive at approximately the same time:
 4. The first request has not yet finished querying MongoDB and caching its result before the other requests also start querying.
 5. All ten requests retrieve the same data and attempt to cache it in Redis.
 
-### 8. Try a seat counter
+## 8. Try a seat counter
 
-### 9. Decide what belongs in Redis
+## 9. Decide what belongs in Redis
