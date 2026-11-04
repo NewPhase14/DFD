@@ -46,8 +46,19 @@ public static class CachedJourneySearch
             Console.WriteLine("Cache unavailable");
         }
         
-        // Cache miss or unavailable: search MongoDB
-        var journeys = await mongoJourneySearch.Fetch(request);
+        List<Journey> journeys;
+
+        try
+        {
+            // Cache miss or unavailable: search MongoDB
+            //await Task.Delay(200);
+            journeys = await mongoJourneySearch.Fetch(request);
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("Search error");
+            throw new InvalidOperationException($"Search error: {e.Message}", e);
+        }
 
         // Try saving the result in Redis
         try

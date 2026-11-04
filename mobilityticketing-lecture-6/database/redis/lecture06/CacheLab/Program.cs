@@ -16,9 +16,18 @@ var request = new SearchRequest("CPH", "STOP-NORREPORT", "STOP-AIRPORT",
     DateTimeOffset.Parse("2026-10-02T06:00:00Z"),
     DateTimeOffset.Parse("2026-10-02T07:00:00Z"));
 
-var result = await CachedJourneySearch.Fetch(request, cache, source);
+//var result = source.Fetch(request).Result; 
 
-var json = JsonSerializer.Serialize(result);
+/*
+var results = await Task.WhenAll(
+    Enumerable.Range(0, 10)
+        .Select(_ => CachedJourneySearch.Fetch(request, cache, source))
+);
+*/
+
+var results = await CachedJourneySearch.Fetch(request, cache, source);
+
+var json = JsonSerializer.Serialize(results);
 
 Console.WriteLine(json);
 Console.WriteLine($"MongoDB calls: {source.Calls}");
