@@ -13,11 +13,12 @@ var cache = redis.GetDatabase();
 
 var source = new MongoJourneySearch();
 var request = new SearchRequest("CPH", "STOP-NORREPORT", "STOP-AIRPORT",
-    DateTimeOffset.Parse("2026-10-02T18:00:00Z"),
-    DateTimeOffset.Parse("2026-10-02T19:00:00Z"));
+    DateTimeOffset.Parse("2026-10-02T06:00:00Z"),
+    DateTimeOffset.Parse("2026-10-02T07:00:00Z"));
 
 var result = await CachedJourneySearch.Fetch(request, cache, source);
-Console.WriteLine(result);
-Console.WriteLine($"MongoDB calls: {source.Calls}");
-// Next: replace the direct Fetch call with your cached search.
 
+var json = JsonSerializer.Serialize(result);
+
+Console.WriteLine(json);
+Console.WriteLine($"MongoDB calls: {source.Calls}");
