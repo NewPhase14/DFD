@@ -1,0 +1,127 @@
+Query: candidate | Route: R-7 | UTC day: 2026-10-23
+Warm-up (not recorded)
+
+Measured run 1
+                                                                                                       QUERY PLAN                                                                                                       
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1121.61..1121.66 rows=20 width=30) (actual time=1.154..1.156 rows=20 loops=1)
+   Buffers: shared hit=1011
+   ->  Sort  (cost=1121.61..1121.69 rows=32 width=30) (actual time=1.153..1.154 rows=20 loops=1)
+         Sort Key: scheduled_departure_utc, id
+         Sort Method: quicksort  Memory: 27kB
+         Buffers: shared hit=1011
+         ->  Bitmap Heap Scan on trips  (cost=37.11..1120.81 rows=32 width=30) (actual time=0.207..1.139 rows=38 loops=1)
+               Recheck Cond: (route_id = 'R-7'::text)
+               Filter: ((scheduled_departure_utc >= '2026-10-23 00:00:00+00'::timestamp with time zone) AND (status = 'Scheduled'::text) AND (scheduled_departure_utc < ('2026-10-24'::date AT TIME ZONE 'UTC'::text)))
+               Rows Removed by Filter: 3299
+               Heap Blocks: exact=1001
+               Buffers: shared hit=1005
+               ->  Bitmap Index Scan on idx_trips_route  (cost=0.00..37.10 rows=3308 width=0) (actual time=0.115..0.115 rows=3337 loops=1)
+                     Index Cond: (route_id = 'R-7'::text)
+                     Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=121
+ Planning Time: 0.139 ms
+ Execution Time: 1.174 ms
+(19 rows)
+
+
+Measured run 2
+                                                                                                       QUERY PLAN                                                                                                       
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1121.61..1121.66 rows=20 width=30) (actual time=1.147..1.149 rows=20 loops=1)
+   Buffers: shared hit=1011
+   ->  Sort  (cost=1121.61..1121.69 rows=32 width=30) (actual time=1.146..1.147 rows=20 loops=1)
+         Sort Key: scheduled_departure_utc, id
+         Sort Method: quicksort  Memory: 27kB
+         Buffers: shared hit=1011
+         ->  Bitmap Heap Scan on trips  (cost=37.11..1120.81 rows=32 width=30) (actual time=0.229..1.130 rows=38 loops=1)
+               Recheck Cond: (route_id = 'R-7'::text)
+               Filter: ((scheduled_departure_utc >= '2026-10-23 00:00:00+00'::timestamp with time zone) AND (status = 'Scheduled'::text) AND (scheduled_departure_utc < ('2026-10-24'::date AT TIME ZONE 'UTC'::text)))
+               Rows Removed by Filter: 3299
+               Heap Blocks: exact=1001
+               Buffers: shared hit=1005
+               ->  Bitmap Index Scan on idx_trips_route  (cost=0.00..37.10 rows=3308 width=0) (actual time=0.140..0.140 rows=3337 loops=1)
+                     Index Cond: (route_id = 'R-7'::text)
+                     Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=121
+ Planning Time: 0.154 ms
+ Execution Time: 1.165 ms
+(19 rows)
+
+
+Measured run 3
+                                                                                                       QUERY PLAN                                                                                                       
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1121.61..1121.66 rows=20 width=30) (actual time=1.059..1.061 rows=20 loops=1)
+   Buffers: shared hit=1011
+   ->  Sort  (cost=1121.61..1121.69 rows=32 width=30) (actual time=1.059..1.060 rows=20 loops=1)
+         Sort Key: scheduled_departure_utc, id
+         Sort Method: quicksort  Memory: 27kB
+         Buffers: shared hit=1011
+         ->  Bitmap Heap Scan on trips  (cost=37.11..1120.81 rows=32 width=30) (actual time=0.200..1.045 rows=38 loops=1)
+               Recheck Cond: (route_id = 'R-7'::text)
+               Filter: ((scheduled_departure_utc >= '2026-10-23 00:00:00+00'::timestamp with time zone) AND (status = 'Scheduled'::text) AND (scheduled_departure_utc < ('2026-10-24'::date AT TIME ZONE 'UTC'::text)))
+               Rows Removed by Filter: 3299
+               Heap Blocks: exact=1001
+               Buffers: shared hit=1005
+               ->  Bitmap Index Scan on idx_trips_route  (cost=0.00..37.10 rows=3308 width=0) (actual time=0.111..0.112 rows=3337 loops=1)
+                     Index Cond: (route_id = 'R-7'::text)
+                     Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=121
+ Planning Time: 0.130 ms
+ Execution Time: 1.078 ms
+(19 rows)
+
+
+Measured run 4
+                                                                                                       QUERY PLAN                                                                                                       
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1121.61..1121.66 rows=20 width=30) (actual time=1.174..1.176 rows=20 loops=1)
+   Buffers: shared hit=1011
+   ->  Sort  (cost=1121.61..1121.69 rows=32 width=30) (actual time=1.174..1.174 rows=20 loops=1)
+         Sort Key: scheduled_departure_utc, id
+         Sort Method: quicksort  Memory: 27kB
+         Buffers: shared hit=1011
+         ->  Bitmap Heap Scan on trips  (cost=37.11..1120.81 rows=32 width=30) (actual time=0.314..1.156 rows=38 loops=1)
+               Recheck Cond: (route_id = 'R-7'::text)
+               Filter: ((scheduled_departure_utc >= '2026-10-23 00:00:00+00'::timestamp with time zone) AND (status = 'Scheduled'::text) AND (scheduled_departure_utc < ('2026-10-24'::date AT TIME ZONE 'UTC'::text)))
+               Rows Removed by Filter: 3299
+               Heap Blocks: exact=1001
+               Buffers: shared hit=1005
+               ->  Bitmap Index Scan on idx_trips_route  (cost=0.00..37.10 rows=3308 width=0) (actual time=0.109..0.109 rows=3337 loops=1)
+                     Index Cond: (route_id = 'R-7'::text)
+                     Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=121
+ Planning Time: 0.123 ms
+ Execution Time: 1.192 ms
+(19 rows)
+
+
+Measured run 5
+                                                                                                       QUERY PLAN                                                                                                       
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1121.61..1121.66 rows=20 width=30) (actual time=1.021..1.023 rows=20 loops=1)
+   Buffers: shared hit=1011
+   ->  Sort  (cost=1121.61..1121.69 rows=32 width=30) (actual time=1.021..1.021 rows=20 loops=1)
+         Sort Key: scheduled_departure_utc, id
+         Sort Method: quicksort  Memory: 27kB
+         Buffers: shared hit=1011
+         ->  Bitmap Heap Scan on trips  (cost=37.11..1120.81 rows=32 width=30) (actual time=0.196..1.007 rows=38 loops=1)
+               Recheck Cond: (route_id = 'R-7'::text)
+               Filter: ((scheduled_departure_utc >= '2026-10-23 00:00:00+00'::timestamp with time zone) AND (status = 'Scheduled'::text) AND (scheduled_departure_utc < ('2026-10-24'::date AT TIME ZONE 'UTC'::text)))
+               Rows Removed by Filter: 3299
+               Heap Blocks: exact=1001
+               Buffers: shared hit=1005
+               ->  Bitmap Index Scan on idx_trips_route  (cost=0.00..37.10 rows=3308 width=0) (actual time=0.109..0.109 rows=3337 loops=1)
+                     Index Cond: (route_id = 'R-7'::text)
+                     Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=121
+ Planning Time: 0.126 ms
+ Execution Time: 1.041 ms
+(19 rows)
+
