@@ -119,13 +119,3 @@ cases.forEach(function (test) {
   printjson(searchTrips(test[1]));
 });
  */
-
-/* Compare the two models 
-The original model stores multiple departures in one document, while the alternative model stores each departure separately.
-
-The alternative model makes searching and updating easier because it does not require $unwind or arrayFilters.
-
-Both models duplicate some trip data, so changes must still be applied to every relevant copy.
-
-I would continue with the alternative model, because it has simpler queries and updates, and avoids documents growing indefinitely as more departures are added.
-*/

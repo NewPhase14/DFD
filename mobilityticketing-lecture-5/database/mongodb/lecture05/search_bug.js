@@ -27,14 +27,3 @@ printjson(documentB.departures.map(function (departure) {
     departureUtc: departure.departureUtc
   };
 }));
-
-
-/*
-Explanation:
-
-The first query incorrectly matched document B because MongoDB evaluated the status and departure time conditions against different elements in the departures array.
-
-One departure was Scheduled but outside the time interval, while another was inside the interval but Cancelled.
-
-We fixed this using $elemMatch, which ensures that both conditions must be satisfied by the same departure. After the fix, document B was correctly excluded.
- */
