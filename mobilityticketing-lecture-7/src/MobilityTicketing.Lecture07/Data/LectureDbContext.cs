@@ -9,6 +9,8 @@ public partial class LectureDbContext(DbContextOptions<LectureDbContext> options
     public DbSet<Route> Routes => Set<Route>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<PublishedSnapshotEntity> Snapshots => Set<PublishedSnapshotEntity>();
+    public DbSet<PublishedSnapshotRouteEntity> SnapshotRoutes => Set<PublishedSnapshotRouteEntity>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -37,6 +39,51 @@ public partial class LectureDbContext(DbContextOptions<LectureDbContext> options
             e.Property(x => x.RequestId).HasColumnName("request_id");
             e.Property(x => x.TripId).HasColumnName("trip_id");
             e.Property(x => x.BookedAtUtc).HasColumnName("booked_at_utc");
+        });
+        b.Entity<PublishedSnapshotEntity>(e =>
+        {
+            e.ToTable("published_snapshots");
+
+            e.HasKey(x => x.Id);
+
+            e.Property(x => x.Id)
+                .HasColumnName("id");
+
+            e.Property(x => x.FromUtc)
+                .HasColumnName("from_utc");
+
+            e.Property(x => x.ToUtc)
+                .HasColumnName("to_utc");
+
+            e.Property(x => x.PublishedAtUtc)
+                .HasColumnName("published_at_utc");
+
+            e.HasMany(x => x.Routes)
+                .WithOne(x => x.Snapshot)
+                .HasForeignKey(x => x.SnapshotId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PublishedSnapshotRouteEntity>(e =>
+        {
+            e.ToTable("published_snapshot_routes");
+
+            e.HasKey(x => new { x.SnapshotId, x.RouteId });
+
+            e.Property(x => x.SnapshotId)
+                .HasColumnName("snapshot_id");
+
+            e.Property(x => x.RouteId)
+                .HasColumnName("route_id");
+
+            e.Property(x => x.RouteName)
+                .HasColumnName("route_name");
+
+            e.Property(x => x.ScheduledTripCount)
+                .HasColumnName("scheduled_trip_count");
+
+            e.Property(x => x.NextDepartureUtc)
+                .HasColumnName("next_departure_utc");
         });
         ConfigureReadModels(b);
     }
