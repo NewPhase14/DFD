@@ -15,11 +15,6 @@ Use the `Execution Time` from each of the five measured plans. Sort the five val
 
 ## Keep or remove?
 
-- Index sizes: route-only ___; chosen index ___
-- Index to keep:
-- One result that supports the decision:
-- One alternative rejected, and why:
-- What changes when a scheduled departure is inserted, rescheduled or cancelled?
 - Your AI prompt:
 ```text
 I am optimizing a PostgreSQL query and would like you to recommend ONE candidate index.
@@ -62,7 +57,7 @@ ON lab08.trips (
 )
 WHERE status = 'Scheduled';
 ```
-Why this is interesting:
+Why this is interesting?
 - Only scheduled trips are stored in the index.
 - The index is potentially smaller.
 - It supports route filtering.
@@ -78,7 +73,14 @@ After each check for the different plans, we can conclude that the outcome was e
 
 | Read | Plain-table plan | Partitions actually accessed | Same result? |
 | --- | --- | --- | --- |
-| October count |  | | |
-| Ticket 100 history | | | |
+| October count |  40889 rows, 765 shared hits, 7.653 ms execution time. | 40889 rows, 261 shared hits, 4.748 ms execution time.| Yes, bot returned 40889 rows.|
+| Ticket 100 history | 12 rows, 771 shared hits,  4.069 ms execution time.| 12 rows, 766 shared hits, 3.620 ms execution time.| Yes both returned 12 rows.|
 
 Would you choose monthly partitions for reporting, ticket support, or monthly retention? Refer to the plans.
+
+We would choose monthly partitioning primarily for reporting and monthly data retention, but not specifically for ticket support.
+
+- Reporting: Monthly partitioning performs noticeably better for queries that filter by date. The October count returned the same 40,889 rows in both tables, but the partitioned table accessed only the October partition 261 shared buffer hits compared to 765 shared buffer hits for the plain table. Execution time also decreased from 7.653 ms to 4.748 ms. This shows that partition pruning avoids scanning unrelated months.
+
+- Ticket support: The improvement is much smaller when searching for a specific ticket without knowing its date. Both tables returned the same 12 events, and the partitioned table accessed September, October and November 766 shared buffer hits compared to 771 for the plain table. This is because PostgreSQL cannot eliminate partitions without a date condition, so it still has to scan multiple partitions.
+
