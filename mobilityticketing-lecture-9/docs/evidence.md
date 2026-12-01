@@ -4,34 +4,55 @@
 docker compose up -d --wait postgres
 docker compose exec -T postgres bash /lab/run.sh reset
 ```
+
 ## Commands
 ```bash
 docker compose exec -T postgres bash /lab/run.sh load
 docker compose exec -T postgres bash /lab/run.sh inspect
 docker compose exec -T postgres bash /lab/run.sh check
 ```
+
 ## Open a database session
+Open two database sessions in separate terminals with the following command:
 ```bash
 docker compose exec postgres psql -X -U mobility -d mobility_l09 -v ON_ERROR_STOP=1 -v VERBOSITY=verbose
 ```
+___
 
+# 1. Reproduce the double booking
 
-## Reproduce the double booking
-1. Follow the unsafe sequence below at READ COMMITTED. Let both sessions read availability before either writes. Finish A, then B.
+### 1.  Follow the unsafe sequence below at READ COMMITTED. Let both sessions read availability before either writes. Finish A, then B.
+
+Session A:
+1. run this script in psql for database session A:
 ```bash
 \set trip_id T-LAST
 \set request_id unsafe-A
 \set passenger_id passenger-A
-BEGIN ISOLATION LEVEL READ COMMITTED;
-\i /lab/sql/unsafe-read.sql
 
-\set trip_id T-LAST
-\set request_id unsafe-B
-\set passenger_id passenger-B
 BEGIN ISOLATION LEVEL READ COMMITTED;
 \i /lab/sql/unsafe-read.sql
 ```
-2. Inspect both tables with ```\i /lab/sql/inspect.sql```. Identify the stale value that B writes back. Explain why two committed bookings can coexist with a reserved-seat count of one.
+
+Session B:
+2. run this script in psql for database session B:
+```bash
+\set trip_id T-LAST
+\set request_id unsafe-B
+\set passenger_id passenger-B
+
+BEGIN ISOLATION LEVEL READ COMMITTED;
+\i /lab/sql/unsafe-read.sql
+```
+
+3. Run this script in both database sessions. First Commit A, then B:
+```bash
+\i /lab/sql/unsafe-write.sql
+
+COMMIT;
+```
+
+### 2. Inspect both tables with ```\i /lab/sql/inspect.sql```. Identify the stale value that B writes back. Explain why two committed bookings can coexist with a reserved-seat count of one.
    - The stale value is the one that B reads from the table before A commits its changes, it's seen_reserved = 0.
 ```sql
      id      |  status   | capacity | reserved_seats | booking_count | counts_agree 
@@ -47,12 +68,14 @@ BEGIN ISOLATION LEVEL READ COMMITTED;
   1 | unsafe-A   | passenger-A  | T-LAST
   2 | unsafe-B   | passenger-B  | T-LAST
 ```
-3. Explain why BEGIN and COMMIT did not prevent this result, and why the counter's CHECK constraint accepted it.
+### 3. Explain why BEGIN and COMMIT did not prevent this result, and why the counter's CHECK constraint accepted it.
    - BEGIN and COMMIT did not prevent this result because they only ensure atomicity within a single transaction, not consistency across multiple transactions.
 
-## Use a conditional update
+___ 
 
-1. Start A at READ COMMITTED, book T-LAST and leave the transaction open. Start a different booking in B. Predict B's result, then commit A and inspect it. 
+# 2. Use a conditional update
+
+### 1. Start A at READ COMMITTED, book T-LAST and leave the transaction open. Start a different booking in B. Predict B's result, then commit A and inspect it. 
    
 Session A:
 ```sql
@@ -77,7 +100,7 @@ SELECT lab09.book(
 
 - B will fail to book the trip because the conditional update will not find any rows that match the criteria.
 
-2. Reset and repeat, rolling back A instead. Inspect both tables after B finishes.
+### 2. Reset and repeat, rolling back A instead. Inspect both tables after B finishes.
 ```sql
      id      |  status   | capacity | reserved_seats | booking_count | counts_agree 
 -------------+-----------+----------+----------------+---------------+--------------
@@ -92,7 +115,412 @@ SELECT lab09.book(
   4 | request-B  | passenger-B  | T-LAST
 ```
 
-3. Explain which statement makes the capacity decision. Why is reading availability first insufficient? Does a conditional update avoid waiting for another writer? What can a zero-row result tell you, and what can it not distinguish?
+### 3. Explain which statement makes the capacity decision. Why is reading availability first insufficient? Does a conditional update avoid waiting for another writer? What can a zero-row result tell you, and what can it not distinguish?
 - The conditional UPDATE makes teh capacity decision. Reading availability using SELECT is insufficient because two transactions can read the same available seat before either transaction updates the database.
 -  No. A conditional update does not avoid waiting. If another transaction is already updating the same trip row, PostgreSQL makes the second transaction wait until the first transaction commits or rolls back.
 - A zero-row result means the UPDATE did not find a row satisfying all the conditions, which in our case could be trip ID doesnt exist, trip isn't scheduled, or the trip is fully booked. But we can't distinguish which of these conditions caused the zero-row result without additional information.
+
+---
+
+# 3. Compare explicit locks
+
+Implement and run all three versions below at READ COMMITTED. Acquire the lock before reading availability, then check the trip, change the counter and insert the booking in the same transaction. Repeat the A-commits and A-rolls-back tests for each version.
+
+**Important:**
+- Terminal A represents Passenger A.
+- Terminal B represents Passenger B.
+- Execute commands in the specified order.
+- Keep transactions open when instructed.
+- Always finish transactions with `COMMIT` or `ROLLBACK`.
+- Reset the database between experiments when necessary.
+
+## 1. Row Lock – SELECT FOR UPDATE
+
+A row lock prevents other transactions from modifying or exclusively locking the same trip row.
+
+However, transactions can work with different trips simultaneously.
+
+### 1.1 Different trips
+
+**Terminal A:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-LAST'
+FOR UPDATE;
+```
+
+**Terminal B:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-OTHER'
+FOR UPDATE;
+```
+
+Expected result: Both queries finish immediately because they lock different rows.
+
+Finish both transactions:
+
+```sql
+ROLLBACK;
+```
+
+### 1.2 Same trip 
+
+**Terminal A:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-LAST'
+FOR UPDATE;
+```
+
+Leave A's transaction open.
+
+**Terminal B:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-LAST'
+FOR UPDATE;
+```
+
+Expected result: B waits because A already holds the row lock.
+
+**Terminal A:**
+
+```sql
+ROLLBACK;
+```
+
+B's query should now finish.
+
+**Terminal B:**
+
+```sql
+ROLLBACK;
+```
+
+**Conclusion:**
+
+- Same trip: transactions wait for each other.
+- Different trips: transactions can execute concurrently.
+
+When trying to book the same trip, session B will wait for session A to finish. When trying to book different trips, both sessions can proceed without waiting.
+When the the row is locked by one transaction, it will affect the other passengers that want to book the same trip, but it will not affect passengers that want to book different trips. 
+
+
+## 2. Table Lock – LOCK TABLE
+
+A table lock protects the entire `lab09.trips` table instead of one specific trip.
+
+This means even passengers booking different trips must wait.
+
+### 2.1 Demonstrate table-level waiting
+
+**Terminal A:**
+
+```sql
+BEGIN;
+
+LOCK TABLE lab09.trips IN EXCLUSIVE MODE;
+
+SELECT *
+FROM lab09.trips
+WHERE id = 'T-LAST';
+```
+
+Leave A's transaction open.
+
+**Terminal B:**
+
+```sql
+BEGIN;
+
+LOCK TABLE lab09.trips IN EXCLUSIVE MODE;
+
+SELECT *
+FROM lab09.trips
+WHERE id = 'T-OTHER';
+```
+
+Expected result: B waits.
+
+Even though A and B might want different trips, they both need the same table lock.
+
+**Terminal A:**
+
+```sql
+ROLLBACK;
+```
+
+B should now acquire the lock.
+
+**Terminal B:**
+
+```sql
+ROLLBACK;
+```
+
+**Conclusion:**
+
+Compared to row locks, table locks reduce concurrency because unrelated trips block one another. 
+
+
+## 3. Transaction Advisory Lock – pg_advisory_xact_lock
+
+Advisory locks are application-controlled locks.
+
+PostgreSQL does not automatically connect them to rows or tables. The application must consistently acquire the correct lock before reading availability.
+
+### 3.1 Advisory lock mapping
+
+Use the required namespace and keys:
+
+| Trip | Namespace | Lock key |
+|---|---:|---:|
+| T-LAST | 9009 | 1 |
+| T-TWO | 9009 | 2 |
+| T-CANCELLED | 9009 | 3 |
+| T-OTHER | 9009 | 4 |
+
+### 3.2 Same trip, same advisory lock
+
+**Terminal A:**
+
+```sql
+BEGIN;
+
+SELECT pg_advisory_xact_lock(9009, 1);
+
+SELECT *
+FROM lab09.trips
+WHERE id = 'T-LAST';
+```
+
+Leave A's transaction open.
+
+**Terminal B:**
+
+```sql
+BEGIN;
+
+SELECT pg_advisory_xact_lock(9009, 1);
+
+SELECT *
+FROM lab09.trips
+WHERE id = 'T-LAST';
+```
+
+Expected result: B waits because both transactions request the same advisory lock.
+
+**Terminal A:**
+
+```sql
+ROLLBACK;
+```
+
+B should now acquire the lock.
+
+**Terminal B:**
+
+```sql
+ROLLBACK;
+```
+
+### 3.3 Same trip, only A acquires the advisory lock
+
+**Terminal A:**
+
+```sql
+BEGIN;
+
+SELECT pg_advisory_xact_lock(9009, 1);
+
+SELECT *
+FROM lab09.trips
+WHERE id = 'T-LAST';
+```
+
+**Terminal B:**
+
+```sql
+BEGIN;
+
+SELECT *
+FROM lab09.trips
+WHERE id = 'T-LAST';
+```
+
+Expected result: Both queries finish immediately, because B does not acquire the advisory lock.
+
+Finish both:
+
+```sql
+ROLLBACK;
+```
+
+**Conclusion:**
+
+The advisory lock only protects code that acquires it. If B ignores the advisory lock, it can read and write the same trip concurrently with A.
+
+## 4. Deadlock Experiment – Row Locks
+
+A deadlock occurs when two transactions wait for each other's locks.
+
+### 4.1 Create a deadlock
+
+**Terminal A:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-LAST'
+FOR UPDATE;
+```
+
+A now holds the lock on `T-LAST`.
+
+**Terminal B:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-OTHER'
+FOR UPDATE;
+```
+
+B now holds the lock on `T-OTHER`.
+
+**Terminal A:**
+
+```sql
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-OTHER'
+FOR UPDATE;
+```
+
+A waits for B.
+
+**Terminal B:**
+
+```sql
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-LAST'
+FOR UPDATE;
+```
+
+B waits for A.
+
+Recorded error:
+
+```text
+ERROR:  40P01: deadlock detected
+DETAIL:  Process 150 waits for ShareLock on transaction 807; blocked by process 94.
+Process 94 waits for ShareLock on transaction 808; blocked by process 150.
+HINT:  See server log for query details.
+CONTEXT:  while locking tuple (0,6) in relation "trips"
+LOCATION:  DeadLockReport, deadlock.c:1130
+```
+
+PostgreSQL automatically aborts one of the transactions.
+
+Run in both terminals:
+
+```sql
+ROLLBACK;
+```
+
+### 4.2 Repeat using the same lock order
+
+Always acquire `T-LAST` before `T-OTHER`.
+
+**Terminal A:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-LAST'
+FOR UPDATE;
+```
+
+**Terminal B:**
+
+```sql
+BEGIN;
+
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-LAST'
+FOR UPDATE;
+```
+
+B waits.
+
+**Terminal A:**
+
+```sql
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-OTHER'
+FOR UPDATE;
+
+COMMIT;
+```
+
+B now continues.
+
+**Terminal B:**
+
+```sql
+SELECT id
+FROM lab09.trips
+WHERE id = 'T-OTHER'
+FOR UPDATE;
+
+COMMIT;
+```
+
+Expected result: No deadlock.
+
+### 4.3 Application handling
+
+When PostgreSQL detects a deadlock, it aborts one transaction with SQLSTATE `40P01`.
+
+The application should:
+
+1. Catch the deadlock exception.
+2. Roll back the failed transaction.
+3. Retry the entire transaction.
+4. Limit the number of retries.
+
+---
+
+# 4. Detect a stale read with an optimistic check
+
+# 5. Compare isolation levels
+
+# 6. Handle repeated requests
+
+# 7. Ask AI to review your implementation
