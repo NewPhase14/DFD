@@ -517,9 +517,404 @@ The application should:
 
 ---
 
+
 # 4. Detect a stale read with an optimistic check
 
+Optimistic concurrency control checks whether a row has changed since it was originally read.
+
+Instead of blindly updating the counter, we add an extra condition:
+
+```sql
+AND reserved_seats = :seen_reserved
+```
+
+This ensures that the value in the database still matches the value we originally read.
+
+If another transaction has already changed `reserved_seats`, our UPDATE affects zero rows.
+
+## 1. Use T-TWO. Let A and B both read the same count before either writes. Commit A, then let B attempt its update.
+
+We use `T-TWO`, which has a capacity of 2.
+
+First, reset the database:
+
+```bash
+docker compose exec -T postgres bash /lab/run.sh reset
+```
+
+Open two PostgreSQL sessions in separate terminals:
+
+```bash
+docker compose exec postgres psql -X -U mobility -d mobility_l09 -v ON_ERROR_STOP=1 -v VERBOSITY=verbose
+```
+
+### Session A – Read availability
+
+```sql
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats AS seen_reserved
+FROM lab09.trips
+WHERE id = 'T-TWO' \gset
+
+\echo A read reserved_seats=:seen_reserved
+```
+
+Expected result:
+
+```text
+A read reserved_seats=0
+```
+
+### Session B – Read availability
+
+Before A updates anything, execute the same query in B:
+
+```sql
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats AS seen_reserved
+FROM lab09.trips
+WHERE id = 'T-TWO' \gset
+
+\echo B read reserved_seats=:seen_reserved
+```
+
+Expected result:
+
+```text
+B read reserved_seats=0
+```
+
+Both transactions have now read the same value.
+
+### Session A – Update and commit
+
+In Session A:
+
+```sql
+UPDATE lab09.trips
+SET reserved_seats = reserved_seats + 1
+WHERE id = 'T-TWO'
+  AND status = 'Scheduled'
+  AND reserved_seats = :seen_reserved
+  AND reserved_seats < capacity
+RETURNING reserved_seats;
+```
+
+Expected result:
+
+```text
+ reserved_seats
+----------------
+              1
+```
+
+Commit A:
+
+```sql
+COMMIT;
+```
+
+### Session B – Attempt the stale update
+
+In Session B, execute:
+
+```sql
+UPDATE lab09.trips
+SET reserved_seats = reserved_seats + 1
+WHERE id = 'T-TWO'
+  AND status = 'Scheduled'
+  AND reserved_seats = :seen_reserved
+  AND reserved_seats < capacity
+RETURNING reserved_seats;
+```
+
+Expected result:
+
+```text
+(0 rows)
+```
+
+B originally read `reserved_seats = 0`. However, A has already committed an update, meaning the current value is now `1`.
+
+The condition `reserved_seats = 0` is no longer satisfied.
+
+Therefore, PostgreSQL refuses to update the row.
+
+## 2. If B updates zero rows, roll back its attempt, read again in a new transaction and retry. Is there still a seat? Explain why a failed optimistic check does not necessarily mean that the trip is full.
+
+### Session B – Roll back and read again
+
+B must roll back its transaction and start a new one:
+
+```sql
+ROLLBACK;
+```
+
+Start a new transaction and read the latest value:
+
+```sql
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats AS seen_reserved
+FROM lab09.trips
+WHERE id = 'T-TWO' \gset
+
+\echo New reserved_seats=:seen_reserved
+```
+
+Expected result:
+
+```text
+New reserved_seats=1
+```
+
+### Session B – Retry the update
+
+Now retry the update using the latest value:
+
+```sql
+UPDATE lab09.trips
+SET reserved_seats = reserved_seats + 1
+WHERE id = 'T-TWO'
+  AND status = 'Scheduled'
+  AND reserved_seats = :seen_reserved
+  AND reserved_seats < capacity
+RETURNING reserved_seats;
+```
+
+Expected result:
+
+```text
+ reserved_seats
+----------------
+              2
+```
+
+Commit:
+
+```sql
+COMMIT;
+```
+
+### Explanation
+
+Yes, there is still one available seat.
+
+The first update failed because B was using a stale value (`reserved_seats = 0`), not because the trip was full.
+
+After rolling back and reading the latest value, B sees that `reserved_seats = 1` and the capacity is still 2.
+
+Therefore, B can successfully retry the update and reserve the second seat.
+
+A failed optimistic check does not necessarily mean that the trip is full. It only means that the value has changed since it was originally read.
+
+## 3. Repeat on T-LAST, including a run where A rolls back. Compare waiting and retries with the conditional-update version. Do not assume that an optimistic check means the database takes no locks.
+
+We now use `T-LAST`, which has a capacity of 1.
+
+First, reset the database:
+
+```bash
+docker compose exec -T postgres bash /lab/run.sh reset
+```
+
+### Test A – A commits
+
+Both sessions start a transaction and read availability before either writes.
+
+**Session A:**
+
+```sql
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats AS seen_reserved
+FROM lab09.trips
+WHERE id = 'T-LAST' \gset
+```
+
+**Session B:**
+
+```sql
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats AS seen_reserved
+FROM lab09.trips
+WHERE id = 'T-LAST' \gset
+```
+
+Both sessions read `reserved_seats = 0`.
+
+**Session A – Update and commit:**
+
+```sql
+UPDATE lab09.trips
+SET reserved_seats = reserved_seats + 1
+WHERE id = 'T-LAST'
+  AND status = 'Scheduled'
+  AND reserved_seats = :seen_reserved
+  AND reserved_seats < capacity
+RETURNING reserved_seats;
+
+COMMIT;
+```
+
+**Session B – Attempt the update:**
+
+```sql
+UPDATE lab09.trips
+SET reserved_seats = reserved_seats + 1
+WHERE id = 'T-LAST'
+  AND status = 'Scheduled'
+  AND reserved_seats = :seen_reserved
+  AND reserved_seats < capacity
+RETURNING reserved_seats;
+```
+
+Expected result:
+
+```text
+(0 rows)
+```
+
+B must roll back and retry in a new transaction:
+
+```sql
+ROLLBACK;
+
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats
+FROM lab09.trips
+WHERE id = 'T-LAST';
+```
+
+Expected result:
+
+```text
+reserved_seats
+---------------
+             1
+```
+
+There are no available seats because the capacity is 1.
+
+Any retry of the update will therefore affect zero rows.
+
+Finish the transaction:
+
+```sql
+ROLLBACK;
+```
+
+### Test B – A rolls back
+
+Reset the database again:
+
+```bash
+docker compose exec -T postgres bash /lab/run.sh reset
+```
+
+Both sessions read the same initial value.
+
+**Session A:**
+
+```sql
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats AS seen_reserved
+FROM lab09.trips
+WHERE id = 'T-LAST' \gset
+```
+
+**Session B:**
+
+```sql
+BEGIN ISOLATION LEVEL READ COMMITTED;
+
+SELECT reserved_seats AS seen_reserved
+FROM lab09.trips
+WHERE id = 'T-LAST' \gset
+```
+
+Both sessions have read `reserved_seats = 0`.
+
+**Session A – Update but keep the transaction open:**
+
+```sql
+UPDATE lab09.trips
+SET reserved_seats = reserved_seats + 1
+WHERE id = 'T-LAST'
+  AND status = 'Scheduled'
+  AND reserved_seats = :seen_reserved
+  AND reserved_seats < capacity
+RETURNING reserved_seats;
+```
+
+A has updated the counter but has not committed.
+
+**Session B – Attempt the update:**
+
+```sql
+UPDATE lab09.trips
+SET reserved_seats = reserved_seats + 1
+WHERE id = 'T-LAST'
+  AND status = 'Scheduled'
+  AND reserved_seats = :seen_reserved
+  AND reserved_seats < capacity
+RETURNING reserved_seats;
+```
+
+Expected behaviour: B waits because A currently holds a row lock.
+
+**Session A – Roll back:**
+
+```sql
+ROLLBACK;
+```
+
+After A rolls back, B can continue.
+
+Expected result in B:
+
+```text
+ reserved_seats
+----------------
+              1
+```
+
+B successfully updates the counter because A's changes were rolled back and the original value is still 0.
+
+Commit B:
+
+```sql
+COMMIT;
+```
+
+The optimistic check and conditional update both use a conditional UPDATE to protect the capacity counter.
+
+However, optimistic checking also compares the current value with the value originally read.
+
+- When A commits, B must wait if A is still holding the row lock. After A commits, B's stale-value condition fails.
+- When A rolls back, B can continue because the original value is still valid.
+- With `T-TWO`, B must retry after a stale-value failure even though there is still an available seat.
+- With `T-LAST`, B cannot successfully retry after A commits because the trip is full.
+- Both approaches can involve waiting for another transaction. Optimistic concurrency does not mean that PostgreSQL takes no locks.
+
+**Conclusion:**
+
+Optimistic concurrency control detects stale reads by comparing the originally observed value with the current database value.
+
+If the values differ, the update affects zero rows and the transaction must retry if appropriate.
+
+A failed optimistic check does not automatically mean that the trip is full. It can simply mean that another transaction modified the row first.
+
+PostgreSQL still uses row-level locking during UPDATE operations, meaning transactions can wait for each other even when using optimistic concurrency control.
+
+
 # 5. Compare isolation levels
+
 
 # 6. Handle repeated requests
 
