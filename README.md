@@ -16,6 +16,26 @@
 ### Lecture 4
 - [Migration stages and verification](mobilityticketing-lecture-4/database/postgres/migrations)
 
+### Lecture 5
+- [NoSQL databases](mobilityticketing-lecture-5/README.md)
+
+### Lecture 6
+- [Key-value stores](mobilityticketing-lecture-6/docs/evidence/lecture06/README.md)
+
+### Lecture 7
+- [Test guide](mobilityticketing-lecture-7/docs/test-guide.md)
+- [Results](mobilityticketing-lecture-7/docs/evidence/lecture07/README.md)
+
+### Lecture 8
+- [Query optimization](mobilityticketing-lecture-8/docs/evidence.md)
+
+### Lecture 9
+- [Transactions](mobilityticketing-lecture-9/docs/evidence.md)
+
+---
+
+# Compulsory Assignment 1
+
 ## Two decisions worth discussing
 
 ### Decision 1 — Primary key for `route_stops`

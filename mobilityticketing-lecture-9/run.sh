@@ -3,7 +3,7 @@ set -euo pipefail
 
 case "${1:-}" in
   reset) script=/lab/database/setup.sql ;;
-  load) script=/lab/sql/book.sql ;;
+  load) script=/lab/sql/variants/book_assignment_6.sql ;;
   inspect) script=/lab/sql/inspect.sql ;;
   check) script=/lab/sql/check.sql ;;
   *)
